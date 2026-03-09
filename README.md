@@ -1,102 +1,164 @@
-# Edu-RAG App
+# DataLoom
 
-An advanced, locally runnable Educational Retrieval-Augmented Generation (RAG) system built with **LangGraph**, **LangChain**, **Google Gemini**, and **ChromaDB**.
+**Automated multi-agent pipeline mapping HuggingFace dataset-to-model lineage.**
 
-This project demonstrates a production-ready approach to building LLM architectures, featuring a Domain-Driven Design (DDD) folder structure, dynamic routing, semantic caching, and structured outputs.
-
-## 🌟 Key Features
-
-1.  **Multi-Agent Routing (LangGraph)**
-    *   **Supervisor Agent**: Analyzes incoming queries and routes them to either an Educational workflow or a Math-solving workflow.
-    *   **Education Router**: Determines if a query can be answered using conversational memory or if it requires a Wikipedia retrieval step.
-2.  **Symmetric Semantic Caching**
-    *   Instead of repeatedly scraping Wikipedia and processing chunks for identical questions, the system embeddings **User Queries** directly into ChromaDB.
-    *   When a new question is asked, it performs a fast vector similarity search against past questions (Cosine distance).
-    *   If a cache hit occurs (`distance < 0.25`), it instantly retrieves the previously scraped Wikipedia payload, bypassing costly external API calls entirely.
-3.  **Secure Math Execution**
-    *   A dedicated agent parses mathematical expressions and safely evaluates them locally without polluting the LLM dialogue or risking arbitrary code execution.
-4.  **Robust Architecture**
-    *   **Pydantic Settings**: Validated environment configuration via `pydantic-settings`.
-    *   **Dependency Injection**: All vector stores, LLMs, and prompts are injected centrally, allowing for fast, modular Unit Testing without global import side effects.
-    *   **Structured Outputs**: Utilizes Gemini's `.with_structured_output()` to guarantee typesafe parsing for topic and math extraction chains.
+DataLoom is a graph-based MLOps pipeline that automates the process of ingesting HuggingFace datasets, profiling them with LLM-driven classification, and mapping their lineage to downstream fine-tuned models.
 
 ---
 
-## 🏗️ Project Structure
-This app implements clean Domain-Driven Design principles:
+## Features
 
-```text
-edu-rag-app/
-├── core/                   # Application config and centralized logging
-├── domain/                 # Graph state definitions and Pydantic schemas
-├── infrastructure/         # External integrations (Gemini, Chroma, Wikipedia)
-├── workflow/               # LangGraph state machine (Routing, Edges, Nodes)
-├── tests/                  # Complete pytest suite
-└── main.py                 # Interactive CLI entry point
+- **5-Agent Pipeline** — Ingestion → Context Reduction → Semantic Profiling → Lineage Mapping → Retrieval
+- **LangGraph State Machine** — Deterministic graph execution with checkpoint-based resumption
+- **Structured Output** — Pydantic-constrained LLM responses prevent hallucination via `StrEnum` fields
+- **Hybrid Search** — pgvector semantic search + relational enum filtering
+- **Resilience** — `tenacity` exponential backoff on all API calls (HuggingFace, Gemini)
+- **Full Test Coverage** — 51 mocked tests, zero live API calls in CI
+
+---
+
+## Architecture
+
+```
+Pipeline Mode (Agents 1–4):
+START → ingestion → context_reducer → semantic_profiler → lineage_fetcher → END
+
+Query Mode (Agent 5):
+START → retrieval → END
+```
+
+### Agents
+
+| # | Agent | Module | Role |
+|---|-------|--------|------|
+| 1 | **Ingestion** | `workflow/nodes/ingestion.py` | Fetch datasets from HuggingFace Hub API |
+| 2 | **Context Reducer** | `workflow/nodes/context_reducer.py` | Strip HTML, base64, tables; truncate to token limit |
+| 3 | **Semantic Profiler** | `workflow/nodes/semantic_profiler.py` | LLM-driven classification → `DatasetProfile` |
+| 4 | **Lineage Fetcher** | `workflow/nodes/lineage_fetcher.py` | Map datasets to downstream models |
+| 5 | **Retrieval** | `workflow/nodes/retrieval.py` | Natural language query → vector + relational search |
+
+---
+
+## Project Structure
+
+```
+./
+├── main.py                           # CLI entry point (ingest / query)
+├── pyproject.toml                    # Dependencies (uv)
+├── .env / .env.example               # Environment variables
+│
+├── core/
+│   ├── config.py                     # pydantic-settings configuration
+│   └── logger.py                     # Centralised logging
+│
+├── domain/
+│   ├── constants.py                  # StrEnums: DomainNiche, TaskSuitability, DataLicense, NodeName
+│   ├── schemas.py                    # DatasetProfile Pydantic model
+│   └── state.py                      # PipelineState (TypedDict + keep_latest reducer)
+│
+├── infrastructure/
+│   ├── llm/
+│   │   ├── client.py                 # ChatGoogleGenerativeAI
+│   │   └── chains.py                 # profiler_chain + retrieval_chain
+│   ├── tools/
+│   │   └── huggingface.py            # HfApi client
+│   ├── vectorstore/
+│   │   ├── embeddings.py             # GoogleGenerativeAIEmbeddings
+│   │   └── pgvector.py              # PGVector store
+│   └── database/
+│       ├── connection.py             # SQLAlchemy engine + session
+│       └── models.py                 # Dataset, Model, DatasetModelLink tables
+│
+├── workflow/
+│   ├── __init__.py                   # Lazy graph builder
+│   ├── graph.py                      # StateGraph + conditional edges
+│   ├── edges.py                      # Pure routing functions
+│   ├── dependencies.py              # DI container (Dependencies dataclass)
+│   └── nodes/                        # One file per agent
+│
+└── tests/
+    ├── conftest.py                   # Mock DI + state builders
+    ├── fixtures/                     # JSON mock API responses
+    ├── test_constants.py
+    ├── test_edges.py
+    ├── test_state.py
+    ├── test_graph_e2e.py
+    └── test_nodes/
+        ├── test_ingestion.py
+        ├── test_context_reducer.py
+        ├── test_semantic_profiler.py
+        ├── test_lineage_fetcher.py
+        └── test_retrieval.py
 ```
 
 ---
 
-## 🚀 Installation
+## Setup
 
-This project uses [uv](https://github.com/astral-sh/uv) purely for lightning-fast dependence resolution and virtual environment management.
+### Prerequisites
 
-### 1. Prerequisites
-*   Python 3.10+
-*   Install `uv` (if not already installed):
-    ```bash
-    curl -LsSf https://astral.sh/uv/install.sh | sh
-    ```
+- Python 3.13+
+- PostgreSQL with pgvector extension
+- Google API key (Gemini)
+- HuggingFace token
 
-### 2. Setup Repository
-Clone the repository and sync the dependencies using `uv`:
+### Installation
+
 ```bash
-git clone <your-repo-url>
-cd edu-rag-app
-
-# This automatically creates a .venv and installs everything from uv.lock
+# Clone and install dependencies
 uv sync
-```
 
-### 3. Environment Variables
-Copy the example environment file and insert your API keys:
-```bash
+# Configure environment
 cp .env.example .env
+# Edit .env with your API keys and database URL
 ```
-Ensure you have a valid `GOOGLE_API_KEY` set in your `.env` file to enable Gemini LLM operations and embeddings.
+
+### Database Setup
+
+```sql
+CREATE DATABASE dataloom;
+\c dataloom
+CREATE EXTENSION vector;
+```
 
 ---
 
-## 💻 Usage
-
-To run the interactive Question and Answer loop:
+## Usage
 
 ```bash
+# Start the CLI
 uv run python main.py
+
+# Commands:
+#   ingest  — Run the full pipeline (fetch → clean → profile → map)
+#   query   — Ask a question about datasets
+#   quit    — Exit
 ```
-
-### Example Interaction Flow
-
-1.  `"What is quantum computing?"`
-    *   *Misses cache -> Retrieves from Wikipedia -> Answers -> Saves Query to ChromaDB*
-2.  `"Explain quantum computers to me."`
-    *   *Hits ChromaDB cache (Symmetric match) -> Bypasses Wikipedia -> Generates Answer instantly*
-3.  `"What is 245 * 13?"`
-    *   *Routed to Math Agent -> Safely evaluates expression -> Answers*
 
 ---
 
-## 🧪 Testing
-
-The codebase includes comprehensive unit and integration tests powered by `pytest`. Because of the Dependency Injection design, network and LLM calls are safely mocked.
-
-To run the test suite:
+## Testing
 
 ```bash
-uv run pytest
+# Run full test suite (51 tests, all mocked)
+uv run python -m pytest -v
+
+# Run specific agent tests
+uv run python -m pytest tests/test_nodes/test_ingestion.py -v
+uv run python -m pytest tests/test_graph_e2e.py -v
 ```
 
-To run tests with detailed output and print statements:
-```bash
-uv run pytest -v -s
-```
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|-----------|
+| Orchestration | LangGraph |
+| LLM | Google Gemini (via langchain-google-genai) |
+| Vector DB | PostgreSQL + pgvector |
+| ORM | SQLAlchemy |
+| Schema | Pydantic + pydantic-settings |
+| Resilience | tenacity |
+| Data Source | HuggingFace Hub API |
+| Testing | pytest + pytest-mock |

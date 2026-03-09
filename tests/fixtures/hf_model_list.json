@@ -1,0 +1,14 @@
+[
+  {
+    "id": "meta-llama/Llama-2-7b-hf",
+    "author": "meta-llama",
+    "pipeline_tag": "text-generation",
+    "likes": 5000
+  },
+  {
+    "id": "mistralai/Mistral-7B-v0.1",
+    "author": "mistralai",
+    "pipeline_tag": "text-generation",
+    "likes": 3000
+  }
+]

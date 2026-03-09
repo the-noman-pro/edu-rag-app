@@ -1,1 +1,1 @@
-"""workflow/nodes — empty __init__."""
+"""workflow.nodes package."""

@@ -1,0 +1,20 @@
+[
+  {
+    "id": "databricks/databricks-dolly-15k",
+    "downloads": 150000,
+    "likes": 500,
+    "description": "A large-scale dataset for instruction tuning."
+  },
+  {
+    "id": "tatsu-lab/alpaca",
+    "downloads": 120000,
+    "likes": 400,
+    "description": "Stanford Alpaca instruction-following dataset."
+  },
+  {
+    "id": "Open-Orca/OpenOrca",
+    "downloads": 80000,
+    "likes": 300,
+    "description": "A large-scale augmented FLAN dataset."
+  }
+]

@@ -17,28 +17,25 @@ class Settings(BaseSettings):
 
     # API Keys
     google_api_key: str = Field(..., description="Google API key for Gemini")
+    huggingface_token: str = Field(..., description="HuggingFace Hub API token")
+
+    # Database
+    database_url: str = Field(
+        ..., description="PostgreSQL connection string for relational + vector storage"
+    )
 
     # Model settings
     llm_model: str = "gemini-flash-latest"
     llm_temperature: float = 0.3
 
-    # Wikipedia retriever settings
-    wiki_top_k_results: int = 2
-    wiki_doc_content_chars_max: int = 2000
-
     # Embeddings
     embedding_model: str = "models/gemini-embedding-001"
 
-    # Chroma settings
-    chroma_persist_dir: str = "./chroma_db"
-    chroma_collection_name: str = "edu_rag"
+    # Context reduction
+    context_token_limit: int = 4000
 
-    # Cache similarity threshold (cosine distance — lower is more similar)
-    cache_distance_threshold: float = 0.25
-
-    # Text splitter settings
-    chunk_size: int = 500
-    chunk_overlap: int = 50
+    # Ingestion
+    ingestion_batch_size: int = 50
 
     # Logging
     log_level: str = "INFO"

@@ -3,59 +3,45 @@
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.memory import MemorySaver
 
-from domain.state import State
-from workflow.edges import route_by_agent, route_by_query, route_by_cache
-from domain.constants import Agent, Route, CacheResult, NodeName
-from workflow.nodes.supervisor import supervisor_node
-from workflow.nodes.router import router_node
-from workflow.nodes.cache_search import cache_search_node
-from workflow.nodes.wiki_retriever import wiki_retrieve_node
-from workflow.nodes.answer_generator import answer_generator_node
-from workflow.nodes.math_solver import math_node
+from domain.state import PipelineState
+from workflow.edges import route_pipeline_or_query
+from domain.constants import NodeName
+from workflow.nodes.ingestion import ingestion_node
+from workflow.nodes.context_reducer import context_reducer_node
+from workflow.nodes.data_extractor import data_extractor_node
+from workflow.nodes.lineage_fetcher import lineage_fetcher_node
+from workflow.nodes.retrieval import retrieval_node
 
 
 def build_graph():
-    """Build and compile the educational RAG graph."""
-    graph_builder = StateGraph(State)
+    """Build and compile the DataLoom pipeline graph."""
+    graph_builder = StateGraph(PipelineState)
 
     # Register nodes
-    graph_builder.add_node(NodeName.SUPERVISOR, supervisor_node)
-    graph_builder.add_node(NodeName.ROUTER, router_node)
-    graph_builder.add_node(NodeName.CACHE_SEARCH, cache_search_node)
-    graph_builder.add_node(NodeName.WIKI_RETRIEVE, wiki_retrieve_node)
-    graph_builder.add_node(NodeName.GENERATE_ANSWER, answer_generator_node)
-    graph_builder.add_node(NodeName.CALCULATOR, math_node)
+    graph_builder.add_node(NodeName.INGESTION, ingestion_node)
+    graph_builder.add_node(NodeName.CONTEXT_REDUCER, context_reducer_node)
+    graph_builder.add_node(NodeName.DATA_EXTRACTOR, data_extractor_node)
+    graph_builder.add_node(NodeName.LINEAGE_FETCHER, lineage_fetcher_node)
+    graph_builder.add_node(NodeName.RETRIEVAL, retrieval_node)
 
-    # Entry point
-    graph_builder.add_edge(START, NodeName.SUPERVISOR)
-
-    # Supervisor → agent routing
+    # Entry point — route to pipeline or query
     graph_builder.add_conditional_edges(
-        NodeName.SUPERVISOR,
-        route_by_agent,
-        {Agent.KNOWLEDGE: NodeName.ROUTER, Agent.CALCULATOR: NodeName.CALCULATOR},
-    )
-
-    # Knowledge agent → search or memory
-    graph_builder.add_conditional_edges(
-        NodeName.ROUTER,
-        route_by_query,
-        {Route.SEARCH: NodeName.CACHE_SEARCH, Route.MEMORY: NodeName.GENERATE_ANSWER},
-    )
-
-    # Cache search → hit or miss
-    graph_builder.add_conditional_edges(
-        NodeName.CACHE_SEARCH,
-        route_by_cache,
+        START,
+        route_pipeline_or_query,
         {
-            CacheResult.HIT: NodeName.GENERATE_ANSWER,
-            CacheResult.MISS: NodeName.WIKI_RETRIEVE,
+            NodeName.INGESTION: NodeName.INGESTION,
+            NodeName.RETRIEVAL: NodeName.RETRIEVAL,
         },
     )
 
-    graph_builder.add_edge(NodeName.WIKI_RETRIEVE, NodeName.GENERATE_ANSWER)
-    graph_builder.add_edge(NodeName.GENERATE_ANSWER, END)
-    graph_builder.add_edge(NodeName.CALCULATOR, END)
+    # Pipeline flow: ingestion → context_reducer → data_extractor → lineage_fetcher → END
+    graph_builder.add_edge(NodeName.INGESTION, NodeName.CONTEXT_REDUCER)
+    graph_builder.add_edge(NodeName.CONTEXT_REDUCER, NodeName.DATA_EXTRACTOR)
+    graph_builder.add_edge(NodeName.DATA_EXTRACTOR, NodeName.LINEAGE_FETCHER)
+    graph_builder.add_edge(NodeName.LINEAGE_FETCHER, END)
+
+    # Query flow: retrieval → END
+    graph_builder.add_edge(NodeName.RETRIEVAL, END)
 
     memory = MemorySaver()
     return graph_builder.compile(checkpointer=memory)

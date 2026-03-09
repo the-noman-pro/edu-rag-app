@@ -1,0 +1,47 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: dataloom-db
+    environment:
+      POSTGRES_USER: dataloom
+      POSTGRES_PASSWORD: dataloom
+      POSTGRES_DB: dataloom
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/init_db.sql:/docker-entrypoint-initdb.d/01-init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dataloom"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      network: host
+    container_name: dataloom-app
+    env_file: .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://dataloom:dataloom@db:5432/dataloom
+
+  frontend:
+    build:
+      context: ./frontend
+      network: host
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    container_name: dataloom-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
